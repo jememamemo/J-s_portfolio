@@ -23,7 +23,7 @@
         <div class="category-reel" aria-hidden="true">
             <div class="category-reel-track" id="category-reel-track"></div>
         </div>
-        <p class="category-hint">Défilez pour parcourir</p>
+        <p class="category-hint">Glissez pour parcourir</p>
         <ol class="category-list screen-reader-only" id="category-list"></ol>
     </nav>
 
@@ -284,7 +284,8 @@
                 previousFrameTime = timestamp;
 
                 const difference = targetPosition - currentPosition;
-                currentPosition += difference * (1 - Math.exp(-elapsed / 95));
+                const easing = touchIdentifier === null ? 95 : 45;
+                currentPosition += difference * (1 - Math.exp(-elapsed / easing));
 
                 if (Math.abs(difference) < 0.001) {
                     currentPosition = targetPosition;
@@ -308,19 +309,28 @@
                 updateActiveCategory(currentPosition);
             }
 
-            function moveWheel(delta) {
+            function animateToTarget() {
                 if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-                    targetPosition += Math.sign(delta);
                     currentPosition = targetPosition;
                     animateWheel(performance.now());
                     return;
                 }
 
-                targetPosition += delta;
                 if (!animationFrame) {
                     previousFrameTime = 0;
                     animationFrame = window.requestAnimationFrame(animateWheel);
                 }
+            }
+
+            function moveWheel(delta) {
+                if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                    targetPosition += Math.sign(delta);
+                    animateToTarget();
+                    return;
+                }
+
+                targetPosition += delta;
+                animateToTarget();
             }
 
             for (let copy = 0; copy < 5; copy++) {
@@ -347,6 +357,7 @@
             }, { passive: false, capture: true });
 
             let touchStartY = null;
+            let touchStartPosition = 0;
             let touchIdentifier = null;
             wheel.addEventListener("touchstart", (event) => {
                 if (event.touches.length !== 1) {
@@ -355,7 +366,15 @@
                     return;
                 }
                 touchStartY = event.touches[0].clientY;
+                touchStartPosition = currentPosition;
+                targetPosition = currentPosition;
                 touchIdentifier = event.touches[0].identifier;
+            }, { passive: true });
+            wheel.addEventListener("touchmove", (event) => {
+                const touch = Array.from(event.touches).find(({ identifier }) => identifier === touchIdentifier);
+                if (!touch || touchStartY === null) return;
+                targetPosition = touchStartPosition - (touch.clientY - touchStartY) / rowHeight;
+                animateToTarget();
             }, { passive: true });
             wheel.addEventListener("touchend", (event) => {
                 const touch = Array.from(event.changedTouches).find(({ identifier }) => identifier === touchIdentifier);
@@ -363,14 +382,20 @@
                 const deltaY = touch.clientY - touchStartY;
                 touchStartY = null;
                 touchIdentifier = null;
-                if (Math.abs(deltaY) < 24) return;
-
-                const steps = Math.max(1, Math.round(Math.abs(deltaY) / 60));
-                moveWheel(-Math.sign(deltaY) * steps);
+                if (Math.abs(deltaY) < 12) {
+                    targetPosition = Math.round(touchStartPosition);
+                } else {
+                    const startPosition = Math.round(touchStartPosition);
+                    targetPosition = Math.round(touchStartPosition - deltaY / rowHeight);
+                    if (targetPosition === startPosition) targetPosition -= Math.sign(deltaY);
+                }
+                animateToTarget();
             }, { passive: true });
             wheel.addEventListener("touchcancel", () => {
                 touchStartY = null;
                 touchIdentifier = null;
+                targetPosition = Math.round(currentPosition);
+                animateToTarget();
             });
 
             wheel.addEventListener("keydown", (event) => {
