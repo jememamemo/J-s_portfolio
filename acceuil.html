@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Portfolio</title>
-    <link rel="stylesheet" href="acceuil.css?v=65">
+    <link rel="stylesheet" href="acceuil.css?v=66">
 </head>
 <body>
     <video class="background-video" autoplay muted loop playsinline aria-hidden="true" tabindex="-1">
@@ -347,27 +347,30 @@
             }, { passive: false, capture: true });
 
             let touchStartY = null;
-            let touchPointerId = null;
-            wheel.addEventListener("pointerdown", (event) => {
-                if (event.pointerType !== "touch" || !event.isPrimary) return;
-                touchStartY = event.clientY;
-                touchPointerId = event.pointerId;
-                wheel.setPointerCapture(event.pointerId);
-            });
-            wheel.addEventListener("pointerup", (event) => {
-                if (event.pointerId !== touchPointerId) return;
-                const deltaY = event.clientY - touchStartY;
+            let touchIdentifier = null;
+            wheel.addEventListener("touchstart", (event) => {
+                if (event.touches.length !== 1) {
+                    touchStartY = null;
+                    touchIdentifier = null;
+                    return;
+                }
+                touchStartY = event.touches[0].clientY;
+                touchIdentifier = event.touches[0].identifier;
+            }, { passive: true });
+            wheel.addEventListener("touchend", (event) => {
+                const touch = Array.from(event.changedTouches).find(({ identifier }) => identifier === touchIdentifier);
+                if (!touch || touchStartY === null) return;
+                const deltaY = touch.clientY - touchStartY;
                 touchStartY = null;
-                touchPointerId = null;
+                touchIdentifier = null;
                 if (Math.abs(deltaY) < 24) return;
 
                 const steps = Math.max(1, Math.round(Math.abs(deltaY) / 60));
                 moveWheel(-Math.sign(deltaY) * steps);
-            });
-            wheel.addEventListener("pointercancel", (event) => {
-                if (event.pointerId !== touchPointerId) return;
+            }, { passive: true });
+            wheel.addEventListener("touchcancel", () => {
                 touchStartY = null;
-                touchPointerId = null;
+                touchIdentifier = null;
             });
 
             wheel.addEventListener("keydown", (event) => {
